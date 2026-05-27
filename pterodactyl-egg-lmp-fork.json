@@ -7,13 +7,13 @@
     "exported_at": "2026-05-27T00:00:00+00:00",
     "name": "KSP - LMP (Fork Build)",
     "author": "brainshead@gmail.com",
-    "description": "LunaMultiplayer server built from a custom GitHub fork. Clones and compiles the specified branch during installation.",
+    "description": "LunaMultiplayer server built from a custom GitHub fork. On first start the runtime container clones the repo and compiles the server automatically. No separate install step with dotnet required.",
     "features": null,
     "docker_images": {
-        "Dotnet 9": "ghcr.io/ptero-eggs/yolks:dotnet_9"
+        "Dotnet 10": "ghcr.io/ptero-eggs/yolks:dotnet_10"
     },
     "file_denylist": [],
-    "startup": "dotnet ./LMPServer/Server.dll",
+    "startup": "bash -c \"if [ ! -f ./LMPServer/Server.dll ]; then echo '--- First run: cloning and building server ---' && rm -rf /tmp/b && git clone --depth 1 --branch $GITHUB_BRANCH https://github.com/$GITHUB_FORK /tmp/b && dotnet publish /tmp/b/Server/Server.csproj -c Release --self-contained false -o ./LMPServer && rm -rf /tmp/b && echo '--- Build complete ---'; fi && dotnet ./LMPServer/Server.dll\"",
     "config": {
         "files": "{\r\n    \"LMPServer/Config/ConnectionSettings.xml\": {\r\n        \"parser\": \"xml\",\r\n        \"find\": {\r\n            \"ConnectionSettingsDefinition.Port\": \"{{server.build.default.port}}\"\r\n        }\r\n    },\r\n    \"LMPServer/Config/GeneralSettings.xml\": {\r\n        \"parser\": \"xml\",\r\n        \"find\": {\r\n            \"GeneralSettingsDefinition.ServerName\": \"{{server.build.env.SERVER_NAME}}\",\r\n            \"GeneralSettingsDefinition.Password\": \"{{server.build.env.PASSWORD}}\",\r\n            \"GeneralSettingsDefinition.AdminPassword\": \"{{server.build.env.ADMIN_PASSWORD}}\",\r\n            \"GeneralSettingsDefinition.MaxPlayers\": \"{{server.build.env.MaxPlayers}}\",\r\n            \"GeneralSettingsDefinition.GameDifficulty\": \"{{server.build.env.GameDifficulty}}\",\r\n            \"GeneralSettingsDefinition.GameMode\": \"{{server.build.env.GameMode}}\"\r\n        }\r\n    }\r\n}",
         "startup": "{\r\n    \"done\": \"All systems up and running\"\r\n}",
@@ -22,7 +22,7 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\r\n# ==================================================\r\n# KSP LunaMultiplayer - Fork Build Installer\r\n# Clones a custom fork and compiles the server.\r\n# ==================================================\r\n\r\nset -e\r\n\r\napt-get update -y && apt-get install -y git curl\r\n\r\n# Install .NET 9 SDK if not present\r\nif ! command -v dotnet &>/dev/null || ! dotnet --list-sdks | grep -q '^9\\.'; then\r\n    echo \"Installing .NET 9 SDK...\"\r\n    curl -fsSL https://dot.net/v1/dotnet-install.sh | bash /dev/stdin --channel 9.0 --install-dir /usr/local/dotnet\r\n    export PATH=\"$PATH:/usr/local/dotnet\"\r\n    export DOTNET_ROOT=/usr/local/dotnet\r\nfi\r\n\r\nexport DOTNET_CLI_TELEMETRY_OPTOUT=1\r\nexport HOME=/mnt\r\n\r\ncd /mnt/server\r\n\r\nFORK_URL=\"https://github.com/${GITHUB_FORK}\"\r\nFORK_BRANCH=\"${GITHUB_BRANCH}\"\r\n\r\necho \"Cloning ${FORK_URL} branch ${FORK_BRANCH}...\"\r\nrm -rf /tmp/lmp_build\r\ngit clone --depth 1 --branch \"${FORK_BRANCH}\" \"${FORK_URL}\" /tmp/lmp_build\r\n\r\necho \"Building server...\"\r\ncd /tmp/lmp_build/Server\r\ndotnet publish Server.csproj -c Release -r linux-x64 --self-contained false -o /mnt/server/LMPServer\r\n\r\nchmod +x /mnt/server/LMPServer/Server 2>/dev/null || true\r\n\r\nmkdir -p /mnt/server/LMPServer/Config\r\nif [ ! -f /mnt/server/LMPServer/Config/ConnectionSettings.xml ]; then\r\n    cat > /mnt/server/LMPServer/Config/ConnectionSettings.xml <<EOF\r\n<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n<ConnectionSettingsDefinition xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\r\n  <ListenAddress>0.0.0.0</ListenAddress>\r\n  <Port>${SERVER_PORT}</Port>\r\n  <HearbeatMsInterval>1000</HearbeatMsInterval>\r\n  <ConnectionMsTimeout>30000</ConnectionMsTimeout>\r\n  <Upnp>false</Upnp>\r\n  <UpnpMsTimeout>5000</UpnpMsTimeout>\r\n  <MaximumTransmissionUnit>1408</MaximumTransmissionUnit>\r\n  <AutoExpandMtu>false</AutoExpandMtu>\r\n</ConnectionSettingsDefinition>\r\nEOF\r\nfi\r\n\r\nrm -rf /tmp/lmp_build\r\n\r\necho \"-----------------------------------------\"\r\necho \"Installation completed!\"\r\necho \"-----------------------------------------\"",
+            "script": "#!/bin/bash\n# Minimal installer: just create the config directory structure.\n# The actual build happens on first startup inside the runtime container\n# which already has dotnet available.\n\nexport HOME=/mnt\nmkdir -p /mnt/server/LMPServer/Config\nmkdir -p /mnt/server/LMPServer/Universe\nmkdir -p /mnt/server/LMPServer/logs\nmkdir -p /mnt/server/LMPServer/Plugins\n\ncat > /mnt/server/LMPServer/Config/ConnectionSettings.xml <<'EOF'\n<?xml version=\"1.0\" encoding=\"utf-16\"?>\n<ConnectionSettingsDefinition xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n  <ListenAddress>0.0.0.0</ListenAddress>\n  <Port>8800</Port>\n  <HearbeatMsInterval>1000</HearbeatMsInterval>\n  <ConnectionMsTimeout>30000</ConnectionMsTimeout>\n  <Upnp>false</Upnp>\n  <UpnpMsTimeout>5000</UpnpMsTimeout>\n  <MaximumTransmissionUnit>1408</MaximumTransmissionUnit>\n  <AutoExpandMtu>false</AutoExpandMtu>\n</ConnectionSettingsDefinition>\nEOF\n\necho '--- Installer done. Server will be built on first startup. ---'",
             "container": "ghcr.io/ptero-eggs/installers:debian",
             "entrypoint": "bash"
         }
@@ -30,7 +30,7 @@
     "variables": [
         {
             "name": "GitHub Fork",
-            "description": "GitHub repo to clone in the format 'user/repo', e.g. jogjogi/lunamultiplayer",
+            "description": "GitHub repo in the format 'user/repo', e.g. jogjogi/lunamultiplayer",
             "env_variable": "GITHUB_FORK",
             "default_value": "jogjogi/lunamultiplayer",
             "user_viewable": true,
@@ -50,7 +50,7 @@
         },
         {
             "name": "Server Name",
-            "description": "Name of the server. Max 30 char.",
+            "description": "Name of the server. Max 30 chars.",
             "env_variable": "SERVER_NAME",
             "default_value": "Pterodactyl",
             "user_viewable": true,
@@ -60,7 +60,7 @@
         },
         {
             "name": "Password",
-            "description": "Password for the server. Leave empty for public server.",
+            "description": "Server password. Leave empty for public.",
             "env_variable": "PASSWORD",
             "default_value": "",
             "user_viewable": true,
@@ -70,7 +70,7 @@
         },
         {
             "name": "Admin Password",
-            "description": "Admin password. Leave empty to disable remote admin.",
+            "description": "Admin password. Leave empty to disable.",
             "env_variable": "ADMIN_PASSWORD",
             "default_value": "",
             "user_viewable": true,
