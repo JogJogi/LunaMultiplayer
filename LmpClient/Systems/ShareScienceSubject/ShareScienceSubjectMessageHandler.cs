@@ -5,17 +5,13 @@ using LmpCommon.Message.Data.ShareProgress;
 using LmpCommon.Message.Interface;
 using LmpCommon.Message.Types;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace LmpClient.Systems.ShareScienceSubject
 {
     public class ShareScienceSubjectMessageHandler : SubSystem<ShareScienceSubjectSystem>, IMessageHandler
     {
-        public ConcurrentQueue<IServerMessageBase> IncomingMessages { get; set; } = new ConcurrentQueue<IServerMessageBase>();
-
-        // Tracks the highest science value we've seen per subject to prevent out-of-order downgrades
-        private static readonly ConcurrentDictionary<string, float> _highWaterMark = new ConcurrentDictionary<string, float>();
+        public System.Collections.Concurrent.ConcurrentQueue<IServerMessageBase> IncomingMessages { get; set; } = new System.Collections.Concurrent.ConcurrentQueue<IServerMessageBase>();
 
         public void HandleMessage(IServerMessageBase msg)
         {
@@ -27,7 +23,6 @@ namespace LmpClient.Systems.ShareScienceSubject
                     if (msgData is ShareProgressScienceSubjectMsgData updateData)
                     {
                         var copy = new ScienceSubjectInfo(updateData.ScienceSubject);
-                        LunaLog.Log($"Queue science subject update: {copy.Id} sci={copy.Science} isDelta={copy.IsDelta}");
                         System.QueueAction(() => ApplyScienceSubjectUpdate(copy));
                     }
                     break;
@@ -38,7 +33,6 @@ namespace LmpClient.Systems.ShareScienceSubject
                         var copies = new ScienceSubjectInfo[revertData.SubjectCount];
                         for (var i = 0; i < revertData.SubjectCount; i++)
                             copies[i] = new ScienceSubjectInfo(revertData.Subjects[i]);
-                        LunaLog.Log($"Queue science subject revert: {revertData.SubjectCount} subjects");
                         System.QueueAction(() => ApplyScienceSubjectRevert(copies));
                     }
                     break;
@@ -47,28 +41,15 @@ namespace LmpClient.Systems.ShareScienceSubject
 
         private static void ApplyScienceSubjectUpdate(ScienceSubjectInfo info)
         {
-            // Deduplicate: ignore if we already have a higher value (handles network reorder / duplicates)
-            if (_highWaterMark.TryGetValue(info.Id, out var knownBest) && info.Science < knownBest)
-            {
-                LunaLog.Log($"Science subject '{info.Id}' ignored: incoming {info.Science} < known best {knownBest}");
-                return;
-            }
-
             System.StartIgnoringEvents();
             var currentSubjects = System.ScienceSubjects;
 
             if (info.IsDelta)
-            {
                 ApplyDelta(currentSubjects, info);
-            }
             else
-            {
                 ApplyFull(currentSubjects, info);
-            }
 
-            _highWaterMark[info.Id] = Math.Max(info.Science, knownBest);
             System.StopIgnoringEvents();
-            LunaLog.Log($"Science subject applied: {info.Id} sci={info.Science} collectedBy={info.CollectedBy}");
         }
 
         private static void ApplyDelta(Dictionary<string, ScienceSubject> subjects, ScienceSubjectInfo delta)
@@ -115,24 +96,14 @@ namespace LmpClient.Systems.ShareScienceSubject
                 if (info == null) continue;
                 if (!currentSubjects.TryGetValue(info.Id, out var existing)) continue;
 
-                // Merge: never roll back science that we or another player earned above this value
-                if (existing.science > info.Science)
-                {
-                    LunaLog.Log($"Revert ignored for '{info.Id}': local {existing.science} > reverted {info.Science}");
-                    continue;
-                }
-
                 existing.science = info.Science;
                 existing.scienceCap = info.ScienceCap;
                 existing.dataScale = info.DataScale;
                 existing.scientificValue = info.ScientificValue;
                 existing.subjectValue = info.SubjectValue;
-
-                _highWaterMark[info.Id] = info.Science;
             }
 
             System.StopIgnoringEvents();
-            LunaLog.Log($"Science subject revert applied: {snapshot.Length} subjects");
         }
 
         private static ScienceSubject ConvertToScienceSubject(byte[] data, int numBytes)

@@ -11,7 +11,7 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
 {
     public class VesselPartSyncUiFieldEvents : SubSystem<VesselPartSyncUiFieldSystem>
     {
-        private const int DebounceMs = 200;
+        private const int DebounceMs = 50;
 
         private class PendingChange
         {

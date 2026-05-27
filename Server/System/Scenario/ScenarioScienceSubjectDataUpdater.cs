@@ -1,7 +1,6 @@
 using LmpCommon.Message.Data.ShareProgress;
 using Server.Log;
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -95,15 +94,6 @@ namespace Server.System.Scenario
 
             if (specificNode != null)
             {
-                // Merge: never reduce science
-                var currentSciStr = specificNode.GetValue("sci")?.Value;
-                if (currentSciStr != null
-                    && float.TryParse(currentSciStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var currentSci)
-                    && subject.Science < currentSci)
-                {
-                    LunaLog.Debug($"Ignoring full science subject for '{receivedId.Value}': incoming {subject.Science} < current {currentSci}");
-                    return;
-                }
                 scenario.ReplaceNode(specificNode, receivedNode);
             }
             else
@@ -124,16 +114,6 @@ namespace Server.System.Scenario
             if (existingNode == null)
             {
                 LunaLog.Warning($"Delta update for unknown science subject '{delta.Id}' — skipped (subject not yet discovered)");
-                return;
-            }
-
-            // Merge: never reduce science
-            var currentSciStr = existingNode.GetValue("sci")?.Value;
-            if (currentSciStr != null
-                && float.TryParse(currentSciStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var currentSci)
-                && delta.Science < currentSci)
-            {
-                LunaLog.Debug($"Ignoring delta for '{delta.Id}': incoming {delta.Science} < current {currentSci}");
                 return;
             }
 
