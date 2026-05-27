@@ -75,7 +75,7 @@ namespace LmpClient.Systems.ShareScienceSubject
         {
             if (!subjects.TryGetValue(delta.Id, out var existing))
             {
-                LunaLog.Warning($"Received delta for unknown subject '{delta.Id}' — ignored (not yet discovered locally)");
+                LunaLog.LogWarning($"Received delta for unknown subject '{delta.Id}' — ignored (not yet discovered locally)");
                 return;
             }
 

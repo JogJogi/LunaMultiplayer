@@ -57,7 +57,7 @@ namespace LmpClient.Systems.VesselProtoSys
                     LunaLog.Log("Detected a experiment transmission. Sending vessel definition to the server");
                     System.MessageSender.SendVesselMessage(FlightGlobals.ActiveVessel, true);
 
-                    ShareScienceSubjectSystem.Singleton.MessageSender.SendScienceSubjectMessage(subject);
+                    ShareScienceSubjectSystem.Singleton.MessageSender.SendScienceSubjectMessage(subject, wasTransmitted: true);
                 }
             }
         }
@@ -76,7 +76,7 @@ namespace LmpClient.Systems.VesselProtoSys
                     LunaLog.Log("Detected a experiment stored. Sending vessel definition to the server");
                     System.MessageSender.SendVesselMessage(FlightGlobals.ActiveVessel, true);
 
-                    ShareScienceSubjectSystem.Singleton.MessageSender.SendScienceSubjectMessage(subject);
+                    ShareScienceSubjectSystem.Singleton.MessageSender.SendScienceSubjectMessage(subject, wasTransmitted: false);
                 }
             }
         }
